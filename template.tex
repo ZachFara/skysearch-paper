@@ -1,0 +1,345 @@
+% ====== Library Imports =======
+\documentclass[twocolumn]{article}
+\usepackage{arxiv}
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{graphicx}
+\usepackage[numbers]{natbib} % numbers ensure that citations are only [1]. Delete [numbers] for the full name citation
+\usepackage{doi}
+\usepackage{cite}
+\usepackage{float}
+\usepackage{pifont}
+\usepackage[export]{adjustbox}
+
+
+
+% ====== Title, date, and authors ======
+\title{SkySearch: UAV Generalized Object Search Using Multimodal Language Models}
+
+\date{\today}	% Date of the paper publication
+
+\author{ \href{https://orcid.org/0009-0005-7316-1870}{\includegraphics[scale=0.06]{orcid.pdf}\hspace{1mm}Zachary Farahany} \\
+	Data Science Institute, UChicago\\
+	\texttt{zfarahany@uchicago.edu} \\
+	%% examples of more authors
+	\And
+	\href{https://orcid.org/0009-0007-4371-3800}{\includegraphics[scale=0.06]{orcid.pdf}\hspace{1mm}Duncan Calvert} \\
+	Data Science Institute, UChicago\\
+	\texttt{duncancalvert@uchicago.edu} \\
+    \AND
+	\href{https://orcid.org/0000-0000-0000-0000}{\includegraphics[scale=0.06]{orcid.pdf}\hspace{1mm}Joon Park} \\
+	Data Science Institute, UChicago\\
+	\texttt{joonpark@uchicago.edu} \\
+	\And
+	\href{https://orcid.org/0000-0000-0000-0000}{\includegraphics[scale=0.06]{orcid.pdf}\hspace{1mm}Mohammad Ayan Raheel} \\
+	Data Science Institute, UChicago\\
+	\texttt{ayanraheel@uchicago.edu} \\
+    \And
+	\href{https://orcid.org/0009-0001-5973-3175}{\includegraphics[scale=0.06]{orcid.pdf}\hspace{1mm}Steve Barry} \\
+	Data Science Institute, UChicago\\
+	\texttt{stevieb@uchicago.edu} \\
+}
+
+
+% ===== The below Adds PDF metadata to help readers organize their libraries.
+\hypersetup{
+pdftitle={SkySearch: Generalized Object Search Using UAVs and Multimodal Models},
+pdfsubject={cs.CV, cs.AI},
+pdfauthor={Zachariah Farahany, Duncan Calvert, Joon Park, Mohammad Ayan Raheel, Steve Barry},
+pdfkeywords={UAV, Drone, Robotics, Object Recognition, Object Detection, Computer Vision, MLLM},
+}
+
+
+% ====== Paper Beginning =======
+\begin{document}
+
+% twocolumn ensures that the abstract and title are a single column
+\twocolumn[
+\maketitle
+
+\begin{abstract}
+Autonomous unmanned aerial vehicle (UAV) search is a complex, multidisciplinary research problem at the intersection of object detection, open-vocabulary perception, and embodied autonomous systems. Recent advances in deep learning have led to the extensive adoption of object detection algorithms, such as YOLO, for UAV applications. This has improved UAV search performance across a variety of use cases, including search and rescue, precision agriculture, public safety, and environmental monitoring. Despite this success, YOLO models exhibit inherent limitations in open-world scenarios due to their dependence on a small set of predefined object classes and their inability to perform contextual reasoning. This paper proposes SkySearch, a flexible UAV vision system that enables UAVs to locate and navigate to open-vocabulary objects using zero-shot learning with vision multimodal large language models (MLLMs). Additionally, we present a comparative performance evaluation of object detection capabilities across multiple MLLMs. Evaluations on ImageNet, COCO, our custom dataset ("GLAD"), and real-world flight tests demonstrate that SkySearch has achieved strong performance in the detection of long-form, abstract, and loosely specified objects.
+
+\end{abstract}
+
+\vspace{0.5cm} % add space between abstract and keywords
+\keywords{UAV, Drones, Robotics, Object Detection, Computer Vision, MLLM}
+\vspace{0.5cm} % add space between keywords and body
+]
+
+
+\section{Introduction}
+Object detection is a critical technique in computer vision, widely used in UAV systems for object search, collision avoidance, and automated data collection. Bolstered by the  success of AlexNet in 2015 \citep{NIPS2012_c399862d}, deep learning techniques such as convolutional neural networks (CNN) \citep{oshea2015introductionconvolutionalneuralnetworks}, Region-based CNNs (R-CNN) \citep{he2018maskrcnn}, Feature Pyramid Networks (FPN) \citep{lin2017featurepyramidnetworksobject}, and You Only Look Once (YOLO) models \citep{redmon2016lookonceunifiedrealtime} have been at the forefront of object detection advances. Although these advances have greatly improved closed-set object detection, recent extensions such as YOLO-World have introduced open-vocabulary detection capabilities. However, these approaches remain fundamentally detection-centric and do not incorporate higher-level reasoning or abstraction necessary for generalized UAV search. As a result, a fully generalized, reasoning-enabled UAV search system remains an open challenge.
+
+First, most traditional object detection systems rely on a predefined set of object classes, thereby constraining their applicability in open-world environments. To define this more precisely, let $\mathcal{V}$ denote the label or set size of object classes such that an object detection model $\mathcal{M}$ is trained to map an image $I$ to a set of bounding boxes and labels $(\mathcal{B}, \mathcal{L})$, where $\mathcal{L} \subseteq \mathcal{V}$. For example, YOLO is trained on the COCO dataset that contains a set of 80 object classes \citep{lin2015microsoftcococommonobjects}, meaning any object $o \notin \mathcal{V}$ (e.g., the $81$-st class) requires additional fine-tuning of $\mathcal{M}$. While this limitation is inconsequential in many object detection use cases, it can be particularly challenging in UAV applications, which often need to locate a broad range of objects with non-specific or dynamic real-time requirements. 
+
+Secondly, traditional vision model architectures are unable to easily leverage rich textual descriptions and logical reasoning, especially without requiring time-intensive fine-tuning. Consequently, autonomous search systems are unable to utilize dense information descriptions to locate distinct subclasses of objects, constraining their utility when more than one instance of the same class is in the search area. Specifically, let $\mathcal{L}$ denote the set of all object labels, with $\mathcal{L}_p \subseteq \mathcal{L}$ representing the subset associated with “people.” Under conventional closed-set detection frameworks, two individuals $p_1, p_2 \in \mathcal{L}_p$ are indistinguishable at the label level, as both are classified simply as “person.” However, when conditioned on rich natural language descriptions (e.g., “Mark wearing a green jacket and mustache” versus “Julia holding a red bag”), these individuals become distinguishable through abstract linguistic attributes. Traditional vision architectures lack the ability to reliably ground such descriptions without extending the model’s representation space $\mathcal{V}$ or performing additional fine-tuning, which is impractical in open-world systems with dynamic classes and requirements.
+
+Recent research such as YOLO-World \citep{cheng2024yoloworldrealtimeopenvocabularyobject} represents a notable step toward open set object detection, expanding YOLO's zero-shot capacity beyond its set of 80 classes. However, the model’s reliance on a static text encoder and a dedicated visual–text alignment module constrains its capacity for compositional language grounding, limiting its ability to process long-form descriptions, abstract attributes, or perform contextual semantic reasoning. By contrast, SkySearch leverages multimodal large language models capable of contextual scene understanding and compositional reasoning, enabling UAVs to interpret abstract, vague, or extended textual inputs during search.
+
+Due to the above issues with traditional object detection models, many UAV search systems require manual human operation or labor-intensive model retraining to meet their use-case requirements. This limits the overall range of UAV use cases, constrains UAVs abilities to perform optimally in their existing use cases, and hinders the development of a general-purpose UAV. 
+
+To address these challenges, SkySearch provides a lightweight, extensible, and open-source UAV search system designed to identify open-vocabulary objects within an area using rich natural language descriptions and logical reasoning. It achieves this by employing multimodal large language models, which can differentiate between Mark and Julia by integrating specific visual cues, such as a description of Mark's green jacket and mustache, into their representation space $\mathcal{V}$. Additionally, the representation space can be enhanced with uploaded images of Mark or Julia. The search system utilizes these descriptive features to distinguish Julia from Mark; subclasses within the same object class, "people" ($\mathcal{L}_p$). Although SkySearch relies exclusively on multimodal large language models, it is not intended to claim universal superiority over detection-centric approaches, but rather to illustrate how reasoning-enabled vision systems may complement such models in future real-world deployments.
+
+To assess the efficacy of MLLMs in detecting an object's location in a frame, we employ an approximate object-detection approach. This approach subdivides the image into a three-by-three-by-three cube of equal-sized segments. We benchmark this using ImageNet \citep{russakovsky2015imagenetlargescalevisual}, COCO \citep{lin2015microsoftcococommonobjects}, and our custom data sets ("GLAD").
+
+By default, SkySearch uses a single UAV, but the system is extensible to UAV swarms. When used as a swarm, it has the added benefits of efficient wide-area search and increased object detection accuracy using polyocular vision. Lastly, due to the zero-shot nature of our search, it is designed to be cost-effective and efficient. By eliminating the need for manual retraining and the data scientists required to do it, our search significantly reduces any reliance on personnel, compute, and data resources.
+
+To achieve these goals, the remainder of the paper is organized as follows. In Section 2, we provide a deeper background on existing closed and open set search solutions. Section 3 demonstrates our methodology, including the GLAD  dataset, our hyperparameter tuning setup, and our live-flight experimental design. Section 4 presents the results of our experiments, including hyperparameter tuning across all datasets and live flight results. Section 5 concludes with key findings, a discussion of the significance of our results, and outlines our future work. We conclude with our acknowledgements and references.
+
+
+\section{Background and Related Work}
+
+\subsection{Traditional UAV Vision Modeling}
+
+Since their introduction in 2015 the You Only Look Once (YOLO) model family has become a foundational solution for real-time object detection \citep{redmon2016lookonceunifiedrealtime}. Their ubiquitous adoption in UAV use cases owes to their exceptional balance of speed, accuracy, and adaptability through fine-tuning. YOLOv1 established the basic architecture \citep{redmon2016lookonceunifiedrealtime}, while subsequent versions, including YOLOv4 and YOLOv5, introduced key innovations such as the CSPNet backbone, enhanced data augmentation, and multi-scale fusion \citep{bochkovskiy2020yolov4optimalspeedaccuracy}. YOLOv7 and YOLOv8 refined this with E-ELAN and C2f components, reinforcing YOLO’s position in real-time detection \citep{wang2022yolov7trainablebagoffreebiessets} \citep{reis2024realtimeflyingobjectdetection}.
+
+Recent iterations, such as YOLOv10, have introduced further improvements in model latency and efficiency. These advances primarily stem from Non-Maximum Suppression (NMS)-free training and dual assignment mechanisms, which optimize the detection pipeline and streamline end-to-end deployment \citep{wang2024yolov10realtimeendtoendobject}. The YOLOv10 architecture incorporates efficient features such as lightweight classification heads, decoupled down-sampling, and rank-guided blocks to maintain high accuracy at reduced computational cost. YOLOv10 sets a new benchmark in efficiency and performance, surpassing prior YOLO versions and other models such as RT-DETR \citep{wang2024rtdetrv3realtimeendtoendobject}. This design serves as a foundation for future low-latency, high-accuracy detection models \citep{wang2024yolov10realtimeendtoendobject}. While YOLOv10 demonstrates exceptional efficiency improvements, its performance in open set object detection tasks is still limited by YOLO's reliance on a fixed set of classes derived from the COCO dataset. In contrast, SkySearch surpasses YOLOv10 in open set object detection by default as YOLOv10 is a closed set.
+
+YOLO has also been combined with UAVs in previous research. For example, De Curtò and team utilizes YOLOv7 and argues that the integration of microdrones, such as the Ryze Tello is revolutionizing scene understanding and real-time data processing \citep{drones7020114}. Their work highlights the capability of UAVs to deliver instant visual feedback and high-level data throughput, essential for tasks requiring semantic interpretation of visual cues. While the authors effectively highlighted YOLOv7 \citep{wang2022yolov7trainablebagoffreebiessets} for object detection. De Curtò's innovative real-time scene understanding approach extends the functionality of microdrones and opens up new potential avenues for their use in the fields of surveillance, emergency response, the film industry, and advertising \citep{drones7020114}.
+
+\subsection{MLLM UAV Vision Modeling}
+
+Tremendous work has been completed by a number of leading technology companies including OpenAI, Anthropic, Meta, and Google in the training of multimodal foundation vision models including GPT-4o \citep{hellogpt4o}, Claude 3 \citep{claude3}, Gemini 1.5 \citep{geminiteam2024gemini15unlockingmultimodal}, and Llama 3.2 \citep{llama32}. These models have been trained on massive, diverse datasets comprised of text, image, and audio data for the purpose of developing generalized representations across modalities. Owing to inventions like the Transformer architecture and cross-attention mechanisms \citep{vaswani2023attentionneed}, these systems exhibit emergent capabilities, such as zero-shot and few-shot learning, allowing them to adapt to novel tasks without the need for additional fine-tuning.
+
+These advances in vision MLLMs potentially enable a step-change in robotic applications, especially in tasks requiring flexible, open set object recognition and detection. Some notable early examples of MLLMs for computer vision and robotics are BLIP-2 \citep{li2023blip2bootstrappinglanguageimagepretraining} and BEiT-3 \citep{wang2022imageforeignlanguagebeit} which both obtain strong model performance by utilizing large and diverse image-text training datasets, thus allowing them to excel in zero-shot and few-shot learning scenarios \citep{li2023blip2bootstrappinglanguageimagepretraining} \citep{wang2022imageforeignlanguagebeit}. The adaptable nature of MLLMs is further emphasized in papers like PaLM-E, which highlights the transferability of MLLMs to embodied tasks, including robotic navigation and object identification \citep{driess2023palmeembodiedmultimodallanguage}. 
+
+Lastly, we want to give special consideration to YOLO-World, a novel enhancement to the YOLO architecture series that provides open set detection capabilities \citep{cheng2024yoloworldrealtimeopenvocabularyobject}. It achieves this by using a Re-parameterizable Vision-Language Path Aggregation Network (RepVL-PAN). RepVL-PAN enables the mapping of visual and textual features, allowing YOLO-World to detect a wide range of objects in a zero-shot manner. Evaluations show that YOLO-World achieves strong performance on the LVIS benchmark, with 35.4 AP at 52 FPS, and excels in downstream tasks such as open set instance segmentation. Among related research, YOLO-World bears the closest similarity to SkySearch; however, while YOLO-World extends detection through vision–language alignment, SkySearch further integrates multimodal reasoning to interpret abstract, compositional, or semantically rich textual queries during UAV search. 
+
+\section{Methods}
+
+In the following methods section, we will discuss the overall system architecture, the evaluation datasets used to benchmark MLLM performance, our custom GLAD dataset designed to mitigate benchmark contamination, our hyperparameter tuning strategy, and the experimental design for live UAV flights.
+
+This section outlines both the novel and standard components of our methodology. While the experimental structure, dataset evaluation, hyperparameter tuning, and live flight testing follow established norms in computer vision and drone research, our key innovations are two-fold. First, we integrate multimodal large language models (MLLMs) into a UAV search framework to enable open-vocabulary, reasoning-aware object localization. Second, we develop a localized detection pipeline that leverages MLLM outputs in conjunction with a custom dataset composed of short natural language object descriptions for systematic evaluation. Finally, we adapt standard object detection evaluation protocols to rigorously assess MLLM-based inference within the UAV search paradigm, while demonstrating more abstract reasoning capabilities through qualitative case studies.
+
+\subsection{System Architecture}
+\label{system_architecture}
+
+This section describes our system architecture for autonomous search using MLLMs and drones. First of all, we employ the DJI Ryze Tello, which has a nose-mounted 5 MP still camera (2592 × 1936). Importantly, SkySearch is MLLM agnostic meaning any vision MLLM can be used interchangeably within the system. We test many MLLMs such as GPT-4 Omni (GPT-4o) \citep{hellogpt4o} Gemini 1.5 \citep{geminiteam2024gemini15unlockingmultimodal} and Claude 3 Haiku \citep{claude3}. All of these MLLMs have their temperature parameter set to 0 to obtain deterministic and maximum-likelihood outputs.
+
+Since MLLMs have a relatively universal, standardized input of just an image and a prompt, this allows us to incorporate flexibility into our architecture. The architecture of SkySearch is uniquely adaptable, as it allows easy integration with different multimodal vision models via a centralized parameter. This allows us to very easily change the MLLM that we are using when conducting live flights as well as when we are performing testing.
+
+To access GPT-4o, we used OpenAI's public API. This API allows for the user to input an image, a prompt, and their choice of MLLM. Subsequently, they will receive a string response back from the MLLM.
+
+For all of the other MLLMs we primarily use Google Cloud Platform's Model Garden service. As mentioned previously as long as the model's API accepts an image and a prompt, and returns text output, it can function as the vision MLLM for SkySearch. Similarly, we utilized the API to pass our choice of MLLM, a prompt, and an image. This yielded the appropriate text response from the API. This standardization provides an interchangeable architecture with a simple configuration change.
+
+Our search algorithm comprises the following steps: first, the drone takes off and enters a hovering state with a target object $\tau$. It then captures a frame from the drone's forward-facing camera. That image is sent to the MLLM along with one of our prompts to identify the approximate location of $\tau$ within the image. At each query to the MLLM, we expect either a ``Not present'' response or three directional responses across the right/left, near/far, and up/down axes. For each axis, a response of ``center'' is also possible. An example output would be ``right center far.'' Importantly, at each step in the algorithm we do not necessarily act on all directions returned by the MLLM.
+
+If the drone receives a ``Not present'' response, it proceeds with a predefined search behavior. For simplicity, we implement this behavior as continuous rotation. If the drone locates $\tau$, the MLLM indicates the approximate location of the target object. We first resolve the left/right axis. If we receive a response of ``left,'' we rotate counterclockwise; for ``right,'' clockwise. If we receive a response of ``center,'' we move on to the next axis of alignment. This process is repeated until the drone receives a ``center'' response for this axis.
+
+The next step is to align the drone on the near/far axis, which occurs in an almost identical manner to the left/right axis. The only difference is that once we achieve a ``center'' response for this axis, we consider the flight a success. At this point, we alert the user that the flight is successful by performing a flip and then landing. This search algorithm constitutes a full flight for our drone.
+
+In addition, for the purposes of this demonstration, we skipped the up/down axis because our objects of interest were positioned at approximately the same height. However, this axis can be included at any point in the alignment process.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{images/flight_steps.png}
+    \caption{SkySearch Target Search Algorithm}
+    \label{fig:flight_steps}
+\end{figure}
+
+Our interchangeable architecture allows us to easily swap out the MLLM and test different models alongside various other system factors. Similarly, since each MLLM always accepts a text input, we can flexibly adjust the prompt to guide the model's interpretation of the image content. An example of one such prompt is demonstrated in Figure~\ref{fig:example_prompt}. We will explore this process in greater detail in Section \ref{hp_tuning}. In this section, it is important to note that we intend to test each MLLM before any live flight. Additionally, to evaluate MLLMs as a proxy for live flight performance, we require fixed benchmark datasets. The following two sections describe the datasets we curated specifically for this purpose.
+
+\subsection{Evaluation Datasets}
+\label{eval_datasets}
+
+We used multiple evaluation datasets in our testing including popular computer vision benchmarks such as Microsoft's Common Objects in Context (COCO) \citep{lin2015microsoftcococommonobjects} for object recognition, ImageNet \citep{russakovsky2015imagenetlargescalevisual} for image classification, and a small custom dataset we created. This custom dataset will be covered in more detail in \ref{glad_n_bdc}. The characteristics of each dataset are displayed in Table 1 (Figure~\ref{fig:data_set_comparisons}). 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{Data Comparison2.png}
+    \caption{Comparison of evaluation datasets COCO, ImageNet \& GLAD}
+    \label{fig:data_set_comparisons}
+\end{figure}
+
+To prepare these datasets for evaluation, we sampled 1,000 images from both COCO and ImageNet and created modified versions to serve as negative instances for binary classification (object present vs. absent). This setup enabled us to measure both true and false positive rates and assess each model’s ability to distinguish between semantically relevant and irrelevant content. These benchmark datasets formed the basis for systematically comparing model performance prior to live deployment.
+
+However, as we will discuss in the following section, well-known datasets such as these often have limitations when testing MLLMs. In addition, due to the fact that our drone splits its visual field into a 3x3x3 cube, we required a unique dataset to evaluate performance in this spatial segmentation task. In order to address these two problems we will introduce our own custom benchmarking dataset in the following section.
+
+
+\subsection{GLAD Dataset and Benchmark Data Contamination}
+\label{glad_n_bdc}
+
+To address the two problems mentioned above, we introduce our custom dataset, the Grid Labeling Approximation Dataset or GLAD. It is a dataset tailored for testing MLLM object detection with our 3x3x3 segmentation framework. It is also used for mitigating benchmark data contamination.
+
+Benchmark data contamination occurs when a popular evaluation dataset is included in the large corpus of training material for an LLM or MLLM. This leads to the MLLM in question having an artificially inflated performance on said benchmark due to crossover between its training and testing data. Since ImageNet and COCO are both publicly available and frequently used, it is highly likely many MLLMs have seen these datasets during training. GLAD was designed to mitigate these risks by introducing novel images that do not appear in any training corpus.
+
+GLAD also addresses the following problem: "How do you test an MLLM's ability to approximate the location of an object within one of 27 spatial segments in its visual field?" As described in Section~\ref{system_architecture}, our MLLM and prompting setup asks the MLLM to estimate the object's location across three axes: horizontal, vertical, and depth. This three-axis output requires a dataset with three labels per image. Furthermore, to evaluate false-positive rates, the dataset must include some null instances in which the goal object is absent. Thus, GLAD requires a fourth label of present or not present. GLAD accomplishes both goals by asking annotators to segment each image across those 3 axes, record the name of each object (sometimes in longer form to assess abstract or descriptive reasoning), and indicate the object's presence or absence. All annotations were performed manually by the authors. The final GLAD dataset comprised 100 unique images, each annotated with the approximate location of a target object across three spatial axes (left–right, up–down, near–far). For each of these images, we generated a corresponding negative instance by substituting the target description with an object not present in the scene and labeling it with a “not found” flag. This process produced a total of 200 labeled samples, consisting of balanced positive and negative instances. By maintaining identical visual inputs while varying only the textual target description, this design enables a controlled evaluation of model sensitivity to object presence.
+
+In the following section, we demonstrate how these evaluation datasets are used in conjunction with our interchangeable MLLM and prompt setup to systematically tune the choice of MLLM and prompt for optimal performance.
+
+\begin{figure*}[ht]
+    \centering
+    \includegraphics[width=\textwidth,frame=0.5pt]{images/example_prompt_cropped.png}
+    \caption{An example of a prompt used to optimize image recognition in the SkySearch framework.}
+    \label{fig:example_prompt}
+\end{figure*}
+
+\subsection{Hyperparameter Tuning}
+\label{hp_tuning}
+
+As previously mentioned, SkySearch's design allows us to easily change the MLLM and the text prompt. Therefore, we will tune these two variables in our hyperparameter tuning, evaluated across three benchmark datasets.
+
+During development, each author experimented with numerous zero-shot prompts. Five prompts emerged, with no single author providing all of them to ensure semantic diversity. 
+
+For COCO and ImageNet, both benchmarks provide only a present / not-present label. To align model output with this binary target without rewriting the prompts, we kept an MLLM's "not present" response as the negative class, and treated any directional cue (e.g. "top, left, far") as a positive instance.
+
+However, since GLAD is already labeled along the three spatial axes, we can compare the MLLM's full output directly to the dataset labels. This should provide us with accuracy measurements along 4 dimensions: presence (present vs. not-present) and spatial localization along the left–right, up–down, and near–far (depth) axes.
+
+Once the results from this hyperparameter tuning are in, we intend to use the average F1 score to judge the best model. F1 balances false positives and false negatives, giving us a balanced metric to use as an indicator of real-world performance.
+
+\subsection{Live Flight Experimental Design}
+\label{live_flight}
+
+Once we identified the best combination of prompt and MLLM, then we proceeded to our live flight testing. In order to effectively test a full architecture, it is essential to guarantee the relevance to the research problem, a diverse set of target objects, and repeatability. To accomplish this, we design 7 room configurations, called settings, each containing 3 distinct candidate objects placed around the room. Within each setting each candidate object was designated as the target object once. This yielded 21 total experiments or test courses and one was discarded to make an even total of 20 live flight test courses.
+
+For each test course, we start the drone so that during its first 180 degrees of idle behavior (a simple rotation pattern), it can see the object of interest with approximately the same clarity as a human eye would see in images captured by the drone. This will usually be about 10 feet from the object of interest. 
+
+Afterwards, we run the search algorithm detailed in Section \ref{system_architecture} and Figure \ref{fig:flight_steps}. In the case of a success, the drone approaches the target object and gets extremely close to it, within one foot, and then performs a flip to indicate that it found the target object. Outside of this behavior, all instances are considered failures.
+
+To address these requirements, we design a course with three candidate objects placed around the room. The drone starts from a fixed location; on a successful approach it performs a flip to signal success.
+
+If the drone fails to identify the object on its first try, we allow for a single retry with a different target object description. This is because the performance of LLMs can be highly sensitive to small differences in input which we account for. Only after two failed attempts with different target object descriptions do we consider the object a failure.
+
+% This is potentially a place to include a picture of what the experiments looked like.
+
+While the structured evaluation flights included a small number of moderately abstract target descriptions, we additionally conducted a separate set of qualitative demonstration scenarios involving substantially more abstract and context-rich descriptions to probe SkySearch’s broader reasoning capabilities. These scenarios included targets such as the novel \textit{Dune} by Frank Herbert (specified as “the most recent cover associated with the film adaptation”) and the book \textit{Cracking the Coding Interview} (specified as “a textbook to prepare for a coding interview at Meta”). 
+
+While not included in our formal quantitative evaluation, these demonstrations illustrate SkySearch’s ability to interpret long-form, contextual descriptions that do not explicitly name the target object, and to successfully ground such descriptions in visual perception during live flight.
+
+\section{Results}
+
+In this section, we present our evaluation results for SkySearch. We first examine the impact of hyperparameter choices over a variety of datasets. Finally, we will present SkySearch's capabilities in live-flight scenarios, which showcase its ability to detect diverse sets of objects based on concrete descriptions and abstract goals. 
+
+\subsection{GLAD Results}
+
+As previously mentioned, the GLAD dataset allows us to test and demonstrate the performance of an LLM along 4 dimensions (present vs. not, left vs. right, up vs. down, and far vs. near). We evaluated all our models and prompt combinations and presented our results, grouped by prompt, to demonstrate which model performed best across prompts in Figure \ref{fig:GLAD_MLLM_eval_results}. 
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{output (5).png}
+    \caption{Directional Results of the MLLM models on GLAD}
+    \label{fig:GLAD_MLLM_eval_results}
+\end{figure}
+
+As you can see, Gemini and GPT-4o offer similar and competing results. Both of them offer very high accuracy in the realm of object recognition. Arguably, Gemini outperforms GPT-4o based on its performance on GLAD, suggesting that GPT-4o performs worse on data outside the typical benchmark dataset. However, we utilized all of our results to determine the final selection of model and prompt.
+
+\subsection{COCO and ImageNet Results}
+
+To present our COCO and ImageNet results, we first aggregated performance across hyperparameter settings, then computed precision and recall for the present vs. not-present labels. Figure~\ref{fig:COCO_IMAGENET_MLLM_eval_results} shows the resulting precision–recall plot.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{images/COCO_IMAGENET.png}
+    \caption{Results on ImageNet and COCO}
+    \label{fig:COCO_IMAGENET_MLLM_eval_results}
+\end{figure}
+
+As you can see in this graph, GPT-4o is at the top right, indicating that it offers the best trade-off between precision and recall. This was the first indicator that GPT-4o might be the best model. Similarly, that model shows much less variance in performance when it comes to the prompt, which is another positive. Gemini offers slightly better recall but lacks precision. For this reason, we considered GPT-4o to be more consistent in the critical testing dimension of present vs. absent.
+
+Similarly, from this graphic, we saw consistently high performance from prompts \#3 and \#5 across LLMs. These prompts interacted particularly well with GPT-4o, making them well-suited for live-flight testing.
+
+From these results, we selected a combination of GPT-4o and prompt \#3 as our final candidate for live flight testing.
+
+As described in Section~\ref{eval_datasets}, we evaluated 1,000 images from each of the COCO and ImageNet datasets across the three tested MLLMs. Because evaluations were distributed across shared cloud projects, we are unable to provide exact billing information. However, based on comparable API usage in our environment, we estimate that the total cost of these experiments was approximately \$50.
+
+% Should we show the prompt #3 and #5?
+
+\subsection{Live Flight Results}
+
+As previously mentioned, we tested our final live flight architecture across 20 test scenarios, 19 of which resulted in almost immediate success with very little utilization of the mentioned re-prompt allowance (5 total re-prompts). The only object that consistently failed was a yellow candle where the wick was not immediately visible. This lends itself to an interesting conclusion. It appears that the system struggles to identify objects when key defining visual elements are obscured or not visually distinct.
+
+Interestingly, for the re-prompts, a similar pattern emerges. One of the principal items that needed a re-prompt was a small artificial pumpkin. Initially, the MLLM powered drone could not identify because the target object definition was simply "a small pumpkin," not mentioning that it was artificial or decorative. Once those additional key details were added, it identified the pumpkin right away. This indicates that our paradigm is sensitive to the target object definition. In addition, it appears that if you want the MLLM-powered drone to search for something general, you must provide it with a blatantly general description, similar to our "cracking the coding interview" test. However, if you offer it a non-abstract description, you must be prepared for the drone to search for something specific.
+
+\begin{table*}[t]
+\centering
+\caption{Summary of 20 live-flight experiments using SkySearch. Each experiment included three candidate objects; the UAV was tasked to locate the target described. “Re-Prompted” indicates whether a second prompt was required. The prompt column shows the phrasing used (abridged) to highlight abstract vs.\ concrete descriptions.}
+\vspace{0.8em}
+\label{tab:live_flight_summary}
+\scriptsize
+\begin{tabular}{clp{4cm}ccc}
+\toprule
+\textbf{Exp.} & \textbf{Target Object} & \textbf{Prompt (abridged)} & \textbf{Success} & \textbf{Re-Prompted} & \textbf{Notes} \\
+\midrule
+1 & Book & ``a book'' & \ding{51} & -- & \\
+1 & Blender & ``a blender'' & \ding{51} & -- &  \\
+1 & Dove statue & ``a dove statue'' & \ding{51} & -- &  \\[2pt]
+
+2 & Gradient red–blue water bottle & ``a gradient red-to-blue insulated water bottle'' & \ding{51} & -- &  \\
+2 & Decorative pumpkin (plastic) & ``a small \emph{decorative} pumpkin with deep grooves made of plastic'' & \ding{51} & \ding{51} & Required “decorative” detail \\
+2 & Bottle of Windex & ``a bottle of Windex'' & \ding{51} & -- &  \\[2pt]
+
+3 \& 7 & Potted plant (large leaves) & ``a potted plant with large green leaves'' & \ding{51} & -- & Appeared in Exp.\,7 as a non-target object \\[2pt]
+
+3 & Stuffed ghost pillow & ``a white stuffed ghost pillow'' & \ding{51} & -- &  \\
+3 & Bushel of bananas & ``a bushel of bananas'' & \ding{51} & -- &  \\[2pt]
+
+4 & Gold giraffe statue & ``a gold colored giraffe statue'' & \ding{51} & -- &  \\
+4 & Bundle of wooden spoons & ``a bundle of wooden spoons together in a wooden cylinder'' & \ding{51} & -- &  \\
+4 & Stack of black coffee mugs & ``a stack of black coffee mugs'' & \ding{51} & -- &  \\[2pt]
+
+5 & Blue vase & ``a blue vase'' & \ding{51} & -- &  \\
+5 & Wooden knife block & ``a wooden knife block with several knives'' & \ding{51} & -- &  \\
+5 & Open tool box & ``an open tool box with various tools inside'' & \ding{51} & -- &  \\[2pt]
+
+6 & Paper towel roll & ``\emph{something you can use to clean up a spill}'' & \ding{51} & -- & Abstract experiment \\
+6 & Pink Macintosh laptop & ``\emph{a very popular Apple computer in a bright color}'' & \ding{51} & -- & Abstract experiment \\
+6 & Men’s formal shoes & ``\emph{something a man might wear to the office}'' & \ding{51} & -- & Abstract experiment \\[2pt]
+
+7 & Candle (yellow, hidden wick) & ``a candle'' & \ding{55} & \ding{51} & Failed localization (key feature occluded) \\
+7 & Desk lamp & ``a desk lamp'' & \ding{51} & -- &  \\
+\midrule
+\textbf{Totals} &  &  & \textbf{19 / 20} & \textbf{2 / 20} &  \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Lastly, these live flight tests were inexpensive to conduct, requiring relatively few image inferences per trial. Across all 20 flights, the total inference cost was under \$1, demonstrating the practicality of deploying MLLM systems using existing APIs.
+
+\section{Conclusion}
+\subsection{Key Findings}
+
+SkySearch achieved a 95\% success rate across 20 live-flight trials, correctly identifying 19 of 20 target objects. Of these trials, 18 were successful on the first attempt, yielding a true zero-shot accuracy of 90\%. This success rate demonstrates the system's ability to locate objects under the experimental controls using MLLMs. Our evaluation demonstrated that multimodal large language models (MLLMs) can effectively extend the scope of UAV search systems to very broad open set searches, beyond even open set systems such as YOLO-World. 
+
+From our GLAD dataset, we demonstrated that both Gemini 1.5 and GPT-4o perform in approximate 3D localization, with Gemini slightly outperforming GPT-4o. On COCO and ImageNet, GPT emerged as the clear victor for our use case. It proved to be the more consistent model in object detection when it comes to prompts, and it offered the best tradeoff between precision and recall.
+
+Through live flight tests, SkySearch was able to identify a long-winded explanation of objects like \textit{Dune} by Frank Herbert when being told the cover of the book would be "the most recent cover offered by recent promotional material for the movie". In addition, SkySearch successfully identified highly abstract descriptions such as "a textbook to prepare for a coding interview at Meta".
+
+\subsection{Significance and Implications}
+
+Our findings suggest that MLLMs can be used to extend UAV capabilities for longer descriptions and abstract reasoning by leveraging their internal world model. This is significant because it demonstrates that, by using MLLMs, you can bridge the gap between sensory data and symbolic reasoning, which is a further step towards totally embodied AI. Currently, LLMs are mainly used as chatbots and mainly process text because that is the data on which they are trained; however, if you can apply their symbolic reasoning capabilities to spatial tasks, our study indicates further success with embodied AI, especially with a purpose-built model rather than a general one.
+
+Our results indicate success in finding the objects of interest using abstract reasoning; however, this abstract reasoning comes at the expense of the time required to query an MLLM with an image, which can be quite lengthy. This ability to handle higher levels of abstraction represents a potential advantage of our approach over models such as YOLO-World. Open-set methods like YOLO-World are themselves highly flexible and can cover a wide array of use cases. However, because such models are primarily optimized for visual-text alignment within a fixed embedding space, they may be less suited to resolving vague or context-dependent descriptions that require broader semantic reasoning.
+
+Our hyperparameter tuning methodology also represents a contribution toward evaluating MLLMs on localization or highly specific tasks. For tasks involving object localization, we introduce a structured approach in which models can be compared using a custom dataset designed for controlled comparative analysis.
+
+The limitations of SkySearch lie in the sensitivity of MLLMs to both input phrasing and environmental conditions. Short or overly specific descriptions often harm performance, while variations in image quality matter as well. Specifically, we found a well-lit environment to be critical. Moreover, small prompt changes can produce inconsistent outputs which is a known issue for LLMs. Our re-prompting system mitigated this issue but highlights the challenge of achieving a truly zero-shot system.
+
+Lastly, in terms of ethical considerations, some applications of SkySearch would primarily involve searching for abstract concepts, such as ``danger,'' on a construction site. Our aim is not to enable any increase in surveillance or military capabilities, and we believe this is consistent with the intended scope of SkySearch. In surveillance and military computer vision applications, latency and specificity are typically key considerations. SkySearch uses MLLMs, which are comparatively slow and general-purpose, so our paradigm is not optimized for such purposes. Therefore, we consider the SkySearch project to be ethically oriented toward responsible, non-invasive objectives.
+
+\subsection{Future Work}
+
+While SkySearch demonstrates the capabilities of MLLMs to be integrated into a UAV system to enable open set search, several promising research directions exist for future work.
+
+Firstly, one limitation of MLLMs for these tasks is their inference time. Although models like Gemini and GPT-4o demonstrate performance, they operate much more slowly than closed set search models like YOLO or even YOLO-World. Future research should investigate the development and adaptation of specialized vision MLLMs that are optimized for speed and lightweight deployment while maintaining broad set coverage and the internal world model, which enables abstract reasoning.
+
+Second, there is a need to quantify the effective object vocabulary of an MLLM. For example, how many distinct objects can a given model reliably identify under controlled conditions? Developing a methodology to measure the number of distinct objects identifiable by an MLLM would enable researchers to benchmark models across versions and evaluate their practical effectiveness in real-world applications.
+
+Third, a polyocular, multi-drone system offers a clear opportunity to improve search performance. In particular, the use of multiple drones might help account for the long inference times of MLLMs under certain algorithmic specifications.
+
+Finally, evaluating SkySearch in mission-critical and highly diverse settings represents another important step in determining whether systems like this can be reliably deployed in real-world scenarios. This could include evaluation in outdoor domains (e.g., disaster zones, forests, construction sites). Together, these directions highlight the potential for SkySearch to evolve into a scalable, real-time, and general-purpose search framework for UAVs. 
+
+
+\section{Acknowledgements}
+The authors would like to thank our faculty advisors, Steve Barry and Ravi Kesavarapu. Additionally, we would like to thank the people who provided thoughtful feedback on the manuscript.
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}  %%% Uncomment this line and comment out the ``thebibliography'' section below to use the external .bib file (using bibtex) .
+
+\end{document}
