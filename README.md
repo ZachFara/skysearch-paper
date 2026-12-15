@@ -15,5 +15,6 @@ latexmk -pdf template.tex
 
 ## Notes
 
-This is the 2026-02-22 version. `duncan-edits-2026-03-05.diff` holds a later round of line edits
-to the abstract and introduction, kept for reference.
+This version starts from the 2026-02-22 draft and takes the mechanical fixes from a later review
+pass (hyphenation, articles, verb agreement, acronyms spelled out on first use). The review's full
+set of edits is kept in `duncan-edits-2026-03-05.diff` for reference.
