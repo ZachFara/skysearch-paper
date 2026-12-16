@@ -4,6 +4,7 @@ LaTeX source for the SkySearch paper (arXiv format). SkySearch lets a UAV find a
 open-vocabulary objects described in plain language, using zero-shot detection with multimodal
 LLMs instead of a fixed set of trained classes.
 
+- **PDF:** https://github.com/ZachFara/skysearch-paper/releases/latest/download/skysearch.pdf
 - Paper source: `template.tex`, bibliography: `references.bib`, style: `arxiv.sty`
 - Code: https://github.com/ZachFara/SkySearch
 
@@ -12,6 +13,8 @@ LLMs instead of a fixed set of trained classes.
 ```sh
 latexmk -pdf template.tex
 ```
+
+A GitHub Action builds the PDF on every push to `main` and attaches it to the `latest` release.
 
 ## Notes
 
